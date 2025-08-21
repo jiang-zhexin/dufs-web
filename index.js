@@ -22,17 +22,17 @@
  * @property {string} editable
  */
 
-var DUFS_MAX_UPLOADINGS = 1;
+let DUFS_MAX_UPLOADINGS = 1;
 
 /**
  * @type {DATA} DATA
  */
-var DATA;
+let DATA;
 
 /**
  * @type {string}
  */
-var DIR_EMPTY_NOTE;
+let DIR_EMPTY_NOTE;
 
 /**
  * @type {PARAMS}
@@ -41,13 +41,28 @@ var DIR_EMPTY_NOTE;
  * @property {string} sort
  * @property {string} order
  */
-const PARAMS = Object.fromEntries(new URLSearchParams(window.location.search).entries());
+const PARAMS = Object.fromEntries(
+  new URLSearchParams(window.location.search).entries()
+);
 
 const IFRAME_FORMATS = [
   ".pdf",
-  ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".svg",
-  ".mp4", ".mov", ".avi", ".wmv", ".flv", ".webm",
-  ".mp3", ".ogg", ".wav", ".m4a",
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".gif",
+  ".bmp",
+  ".svg",
+  ".mp4",
+  ".mov",
+  ".avi",
+  ".wmv",
+  ".flv",
+  ".webm",
+  ".mp3",
+  ".ogg",
+  ".wav",
+  ".m4a",
 ];
 
 const MAX_SUBPATHS_COUNT = 1000;
@@ -62,93 +77,53 @@ const ICONS = {
   edit: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/></svg>`,
   delete: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.854 7.146a.5.5 0 1 0-.708.708L7.293 9l-1.147 1.146a.5.5 0 0 0 .708.708L8 9.707l1.146 1.147a.5.5 0 0 0 .708-.708L8.707 9l1.147-1.146a.5.5 0 0 0-.708-.708L8 8.293 6.854 7.146z"/><path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/></svg>`,
   view: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2zm0 1h8a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1"/></svg>`,
+};
+
+const $indexData = document.getElementById("index-data");
+if (!$indexData) {
+  alert("No data");
+  throw "No data";
 }
+
+DATA = JSON.parse(decodeBase64($indexData.innerHTML));
+DIR_EMPTY_NOTE = PARAMS.q
+  ? "No results"
+  : DATA.dir_exists
+  ? "Empty folder"
+  : "Folder will be created when a file is uploaded";
 
 /**
  * @type Map<string, Uploader>
  */
 const failUploaders = new Map();
 
-/**
- * @type Element
- */
-let $pathsTable;
-/**
- * @type Element
- */
-let $pathsTableHead;
-/**
- * @type Element
- */
-let $pathsTableBody;
-/**
- * @type Element
- */
-let $uploadersTable;
-/**
- * @type Element
- */
-let $emptyFolder;
-/**
- * @type Element
- */
-let $editor;
-/**
- * @type Element
- */
-let $loginBtn;
-/**
- * @type Element
- */
-let $logoutBtn;
-/**
- * @type Element
- */
-let $userName;
+const $pathsTable = document.querySelector(".paths-table");
+const $pathsTableHead = document.querySelector(".paths-table thead");
+const $pathsTableBody = document.querySelector(".paths-table tbody");
+const $uploadersTable = document.querySelector(".uploaders-table");
+const $emptyFolder = document.querySelector(".empty-folder");
+const $editor = document.querySelector(".editor");
+const $loginBtn = document.querySelector(".login-btn");
+const $logoutBtn = document.querySelector(".logout-btn");
+const $userName = document.querySelector(".user-name");
 
-// Produce table when window loads
-window.addEventListener("DOMContentLoaded", async () => {
-  const $indexData = document.getElementById('index-data');
-  if (!$indexData) {
-    alert("No data");
-    return;
-  }
+addBreadcrumb(DATA.href, DATA.uri_prefix);
 
-  DATA = JSON.parse(decodeBase64($indexData.innerHTML));
-  DIR_EMPTY_NOTE = PARAMS.q ? 'No results' : DATA.dir_exists ? 'Empty folder' : 'Folder will be created when a file is uploaded';
+if (DATA.kind === "Index") {
+  document.title = `Index of ${DATA.href} - Dufs`;
+  document.querySelector(".index-page").classList.remove("hidden");
 
-  await ready();
-});
+  await setupIndexPage();
+} else if (DATA.kind === "Edit") {
+  document.title = `Edit ${DATA.href} - Dufs`;
+  document.querySelector(".editor-page").classList.remove("hidden");
 
-async function ready() {
-  $pathsTable = document.querySelector(".paths-table");
-  $pathsTableHead = document.querySelector(".paths-table thead");
-  $pathsTableBody = document.querySelector(".paths-table tbody");
-  $uploadersTable = document.querySelector(".uploaders-table");
-  $emptyFolder = document.querySelector(".empty-folder");
-  $editor = document.querySelector(".editor");
-  $loginBtn = document.querySelector(".login-btn");
-  $logoutBtn = document.querySelector(".logout-btn");
-  $userName = document.querySelector(".user-name");
+  await setupEditorPage();
+} else if (DATA.kind === "View") {
+  document.title = `View ${DATA.href} - Dufs`;
+  document.querySelector(".editor-page").classList.remove("hidden");
 
-  addBreadcrumb(DATA.href, DATA.uri_prefix);
-
-  if (DATA.kind === "Index") {
-    document.title = `Index of ${DATA.href} - Dufs`;
-    document.querySelector(".index-page").classList.remove("hidden");
-
-    await setupIndexPage();
-  } else if (DATA.kind === "Edit") {
-    document.title = `Edit ${DATA.href} - Dufs`;
-    document.querySelector(".editor-page").classList.remove("hidden");
-
-    await setupEditorPage();
-  } else if (DATA.kind === "View") {
-    document.title = `View ${DATA.href} - Dufs`;
-    document.querySelector(".editor-page").classList.remove("hidden");
-
-    await setupEditorPage();
-  }
+  await setupEditorPage();
 }
 
 class Uploader {
@@ -161,7 +136,7 @@ class Uploader {
     /**
      * @type Element
      */
-    this.$uploadStatus = null
+    this.$uploadStatus = null;
     this.uploaded = 0;
     this.uploadOffset = 0;
     this.lastUptime = 0;
@@ -174,7 +149,9 @@ class Uploader {
   upload() {
     const { idx, name, url } = this;
     const encodedName = encodedStr(name);
-    $uploadersTable.insertAdjacentHTML("beforeend", `
+    $uploadersTable.insertAdjacentHTML(
+      "beforeend",
+      `
   <tr id="upload${idx}" class="uploader">
     <td class="path cell-icon">
       ${getPathSvg()}
@@ -183,12 +160,13 @@ class Uploader {
       <a href="${url}">${encodedName}</a>
     </td>
     <td class="cell-status upload-status" id="uploadStatus${idx}"></td>
-  </tr>`);
+  </tr>`
+    );
     $uploadersTable.classList.remove("hidden");
     $emptyFolder.classList.add("hidden");
     this.$uploadStatus = document.getElementById(`uploadStatus${idx}`);
-    this.$uploadStatus.innerHTML = '-';
-    this.$uploadStatus.addEventListener("click", e => {
+    this.$uploadStatus.innerHTML = "-";
+    this.$uploadStatus.addEventListener("click", (e) => {
       const nodeId = e.target.id;
       const matches = /^retry(\d+)$/.exec(nodeId);
       if (matches) {
@@ -208,7 +186,7 @@ class Uploader {
     this.lastUptime = Date.now();
 
     const ajax = new XMLHttpRequest();
-    ajax.upload.addEventListener("progress", e => this.progress(e), false);
+    ajax.upload.addEventListener("progress", (e) => this.progress(e), false);
     ajax.addEventListener("readystatechange", () => {
       if (ajax.readyState === 4) {
         if (ajax.status >= 200 && ajax.status < 300) {
@@ -219,7 +197,7 @@ class Uploader {
           }
         }
       }
-    })
+    });
     ajax.addEventListener("error", () => this.fail(), false);
     ajax.addEventListener("abort", () => this.fail(), false);
     if (this.uploadOffset > 0) {
@@ -249,10 +227,13 @@ class Uploader {
 
   progress(event) {
     const now = Date.now();
-    const speed = (event.loaded - this.uploaded) / (now - this.lastUptime) * 1000;
+    const speed =
+      ((event.loaded - this.uploaded) / (now - this.lastUptime)) * 1000;
     const [speedValue, speedUnit] = formatFileSize(speed);
     const speedText = `${speedValue} ${speedUnit}/s`;
-    const progress = formatPercent(((event.loaded + this.uploadOffset) / this.file.size) * 100);
+    const progress = formatPercent(
+      ((event.loaded + this.uploadOffset) / this.file.size) * 100
+    );
     const duration = formatDuration((event.total - event.loaded) / speed);
     this.$uploadStatus.innerHTML = `<span style="width: 80px;">${speedText}</span><span>${progress} ${duration}</span>`;
     this.uploaded = event.loaded;
@@ -262,7 +243,10 @@ class Uploader {
   complete() {
     const $uploadStatusNew = this.$uploadStatus.cloneNode(true);
     $uploadStatusNew.innerHTML = `✓`;
-    this.$uploadStatus.parentNode.replaceChild($uploadStatusNew, this.$uploadStatus);
+    this.$uploadStatus.parentNode.replaceChild(
+      $uploadStatusNew,
+      this.$uploadStatus
+    );
     this.$uploadStatus = null;
     failUploaders.delete(this.idx);
     Uploader.runnings--;
@@ -288,7 +272,6 @@ Uploader.auth = false;
  */
 Uploader.queues = [];
 
-
 Uploader.runQueue = async () => {
   if (Uploader.runnings >= DUFS_MAX_UPLOADINGS) return;
   if (Uploader.queues.length == 0) return;
@@ -303,7 +286,7 @@ Uploader.runQueue = async () => {
     }
   }
   uploader.ajax();
-}
+};
 
 /**
  * Add breadcrumb
@@ -312,32 +295,68 @@ Uploader.runQueue = async () => {
  */
 function addBreadcrumb(href, uri_prefix) {
   const $breadcrumb = document.querySelector(".breadcrumb");
-  let parts = [];
-  if (href === "/") {
-    parts = [""];
-  } else {
-    parts = href.split("/");
-  }
+  const parts = href === "/" ? [""] : href.split("/");
   const len = parts.length;
   let path = uri_prefix;
   for (let i = 0; i < len; i++) {
     const name = parts[i];
     if (i > 0) {
-      if (!path.endsWith("/")) {
-        path += "/";
-      }
+      if (!path.endsWith("/")) path += "/";
       path += encodeURIComponent(name);
     }
-    const encodedName = encodedStr(name);
+
+    const basePath = path.endsWith("/") ? path : path + "/";
+    /**
+     *
+     * @param {DragEvent} ev
+     */
+    const ondrop = async (ev) => {
+      ev.preventDefault();
+      const filename = ev.dataTransfer.getData("text/plain");
+      const url = newUrl(filename);
+      const targetUrl = `${basePath}${encodeURIComponent(filename)}`;
+      console.log(`move ${url} to ${targetUrl}`);
+      const result = await Move(url, targetUrl);
+      if (result) location.href = location.href;
+    };
+
+    /**
+     *
+     * @param {DragEvent} ev
+     */
+    const ondragover = (ev) => {
+      ev.preventDefault();
+      ev.dataTransfer.dropEffect = "move";
+    };
+
     if (i === 0) {
-      $breadcrumb.insertAdjacentHTML("beforeend", `<a href="${path}" title="Root"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.5 14.5v-3.505c0-.245.25-.495.5-.495h2c.25 0 .5.25.5.5v3.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293L8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5z"/></svg></a>`);
+      const a = document.createElement("a");
+      a.href = path;
+      a.title = "Root";
+      a.insertAdjacentHTML(
+        "beforeend",
+        `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.5 14.5v-3.505c0-.245.25-.495.5-.495h2c.25 0 .5.25.5.5v3.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293L8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5z"/></svg>`
+      );
+      a.ondragover = ondragover;
+      a.ondrop = ondrop;
+      $breadcrumb.appendChild(a);
     } else if (i === len - 1) {
-      $breadcrumb.insertAdjacentHTML("beforeend", `<b>${encodedName}</b>`);
+      const b = document.createElement("b");
+      b.textContent = name;
+      $breadcrumb.appendChild(b);
     } else {
-      $breadcrumb.insertAdjacentHTML("beforeend", `<a href="${path}">${encodedName}</a>`);
+      const a = document.createElement("a");
+      a.href = path;
+      a.textContent = name;
+      a.ondragover = ondragover;
+      a.ondrop = ondrop;
+      $breadcrumb.appendChild(a);
     }
     if (i !== len - 1) {
-      $breadcrumb.insertAdjacentHTML("beforeend", `<span class="separator">/</span>`);
+      const span = document.createElement("span");
+      span.className = "separator";
+      span.textContent = "/";
+      $breadcrumb.appendChild(span);
     }
   }
 }
@@ -352,7 +371,8 @@ async function setupIndexPage() {
   }
 
   if (DATA.allow_upload) {
-    setupDropzone();
+    // Temporarily disable this feature.
+    // setupDropzone();
     setupUploadFile();
     setupNewFolder();
     setupNewFile();
@@ -393,28 +413,37 @@ function renderPathsTableHead() {
       name: "size",
       props: ``,
       text: "Size",
-    }
+    },
   ];
-  $pathsTableHead.insertAdjacentHTML("beforeend", `
+  $pathsTableHead.insertAdjacentHTML(
+    "beforeend",
+    `
     <tr>
-      ${headerItems.map(item => {
-    let svg = `<svg width="12" height="12" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M11.5 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L11 2.707V14.5a.5.5 0 0 0 .5.5zm-7-14a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L4 13.293V1.5a.5.5 0 0 1 .5-.5z"/></svg>`;
-    let order = "desc";
-    if (PARAMS.sort === item.name) {
-      if (PARAMS.order === "desc") {
-        order = "asc";
-        svg = `<svg width="12" height="12" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 1a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L7.5 13.293V1.5A.5.5 0 0 1 8 1z"/></svg>`
-      } else {
-        svg = `<svg width="12" height="12" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L7.5 2.707V14.5a.5.5 0 0 0 .5.5z"/></svg>`
-      }
-    }
-    const qs = new URLSearchParams({ ...PARAMS, order, sort: item.name }).toString();
-    const icon = `<span>${svg}</span>`
-    return `<th class="cell-${item.name}" ${item.props}><a href="?${qs}">${item.text}${icon}</a></th>`
-  }).join("\n")}
+      ${headerItems
+        .map((item) => {
+          let svg = `<svg width="12" height="12" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M11.5 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L11 2.707V14.5a.5.5 0 0 0 .5.5zm-7-14a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L4 13.293V1.5a.5.5 0 0 1 .5-.5z"/></svg>`;
+          let order = "desc";
+          if (PARAMS.sort === item.name) {
+            if (PARAMS.order === "desc") {
+              order = "asc";
+              svg = `<svg width="12" height="12" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 1a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L7.5 13.293V1.5A.5.5 0 0 1 8 1z"/></svg>`;
+            } else {
+              svg = `<svg width="12" height="12" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L7.5 2.707V14.5a.5.5 0 0 0 .5.5z"/></svg>`;
+            }
+          }
+          const qs = new URLSearchParams({
+            ...PARAMS,
+            order,
+            sort: item.name,
+          }).toString();
+          const icon = `<span>${svg}</span>`;
+          return `<th class="cell-${item.name}" ${item.props}><a href="?${qs}">${item.text}${icon}</a></th>`;
+        })
+        .join("\n")}
       <th class="cell-actions">Actions</th>
     </tr>
-  `);
+  `
+  );
 }
 
 /**
@@ -441,76 +470,209 @@ function renderPathsTableBody() {
  * @param {number} index
  */
 function addPath(file, index) {
-  const encodedName = encodedStr(file.name);
   let url = newUrl(file.name);
-  let actionDelete = "";
-  let actionDownload = "";
-  let actionMove = "";
-  let actionEdit = "";
-  let actionView = "";
-  let isDir = file.path_type.endsWith("Dir");
+  const isDir = file.path_type.endsWith("Dir");
+  const sizeDisplay = isDir
+    ? formatDirSize(file.size)
+    : formatFileSize(file.size).join(" ");
+
+  const tr = document.createElement("tr");
+  tr.id = `addPath${index}`;
+  tr.draggable = true;
+  tr.ondragstart = (ev) => {
+    ev.dataTransfer.setData("text/plain", file.name);
+  };
+  if (isDir) {
+    tr.ondrop = async (ev) => {
+      ev.preventDefault();
+      const filename = ev.dataTransfer.getData("text/plain");
+      if (filename === file.name) return;
+      const url = newUrl(filename);
+      const targetUrl = `${newUrl(file.name)}/${encodeURIComponent(filename)}`;
+
+      console.log(`move ${url} to ${targetUrl}`);
+      const result = await Move(url, targetUrl);
+      if (result) location.href = location.href;
+    };
+    tr.ondragover = (ev) => {
+      ev.preventDefault();
+      ev.dataTransfer.dropEffect = "move";
+    };
+  }
+
+  const icon = document.createElement("td");
+  icon.className = "path cell-icon";
+  icon.insertAdjacentHTML("beforeend", getPathSvg(file.path_type));
+
+  const name = document.createElement("td");
+  name.className = "path cell-name";
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.textContent = file.name;
+  if (!isDir) a.target = "_blank";
+  name.appendChild(a);
+
+  const mtime = document.createElement("td");
+  mtime.className = "cell-mtime";
+  mtime.textContent = formatMtime(file.mtime);
+
+  const size = document.createElement("td");
+  size.className = "cell-size";
+  size.textContent = sizeDisplay;
+
+  const action = document.createElement("td");
+  action.className = "cell-actions";
+
   if (isDir) {
     url += "/";
     if (DATA.allow_archive) {
-      actionDownload = `
-      <div class="action-btn">
-        <a class="dlwt" href="${url}?zip" title="Download folder as a .zip file" download>${ICONS.download}</a>
-      </div>`;
+      const actionBtn = document.createElement("div");
+      actionBtn.className = "action-btn";
+      const a = document.createElement("a");
+      a.className = "dlwt";
+      a.href = `${url}?zip`;
+      a.title = "Download folder as a .zip file";
+      a.download = true;
+      a.insertAdjacentHTML("beforeend", ICONS.download);
+      action.appendChild(actionBtn).appendChild(a);
     }
   } else {
-    actionDownload = `
-    <div class="action-btn" >
-      <a class="dlwt" href="${url}" title="Download file" download>${ICONS.download}</a>
-    </div>`;
+    const actionBtn = document.createElement("div");
+    actionBtn.className = "action-btn";
+    const a = document.createElement("a");
+    a.className = "dlwt";
+    a.href = url;
+    a.title = "Download file";
+    a.download = true;
+    a.insertAdjacentHTML("beforeend", ICONS.download);
+    action.appendChild(actionBtn).appendChild(a);
   }
   if (DATA.allow_delete) {
     if (DATA.allow_upload) {
-      actionMove = `<div onclick="movePath(${index})" class="action-btn" id="moveBtn${index}" title="Move to new path">${ICONS.move}</div>`;
+      const actionBtn = document.createElement("div");
+      actionBtn.className = "action-btn";
+      actionBtn.id = `moveBtn${index}`;
+      actionBtn.title = "Move to new path";
+      actionBtn.onclick = async () => {
+        const fileUrl = newUrl(file.name);
+        const fileUrlObj = new URL(fileUrl);
+        const prefix = DATA.uri_prefix.slice(0, -1);
+        const filePath = decodeURIComponent(
+          fileUrlObj.pathname.slice(prefix.length)
+        );
+        let newPath = prompt("Enter new path", filePath);
+        if (!newPath) return;
+        if (!newPath.startsWith("/")) newPath = "/" + newPath;
+        if (filePath === newPath) return;
+        const newFileUrl =
+          fileUrlObj.origin +
+          prefix +
+          newPath.split("/").map(encodeURIComponent).join("/");
+
+        try {
+          const newUrl = await Move(fileUrl, newFileUrl);
+          if (newUrl) location.href = newUrl.split("/").slice(0, -1).join("/");
+        } catch (err) {
+          alert(
+            `Cannot move \`${filePath}\` to \`${newPath}\`, ${err.message}`
+          );
+        }
+      };
+      actionBtn.insertAdjacentHTML("beforeend", ICONS.move);
+      action.appendChild(actionBtn);
       if (!isDir) {
-        actionEdit = `<a class="action-btn" title="Edit file" target="_blank" href="${url}?edit">${ICONS.edit}</a>`;
+        const a = document.createElement("a");
+        a.className = "action-btn";
+        a.title = "Edit file";
+        a.target = "_blank";
+        a.href = `${url}?edit`;
+        a.insertAdjacentHTML("beforeend", ICONS.edit);
+        action.appendChild(a);
       }
     }
-    actionDelete = `
-    <div onclick="deletePath(${index})" class="action-btn" id="deleteBtn${index}" title="Delete">${ICONS.delete}</div>`;
+    const actionBtn = document.createElement("div");
+    actionBtn.className = "action-btn";
+    actionBtn.id = `deleteBtn${index}`;
+    actionBtn.title = "Delete";
+    actionBtn.onclick = async () => {
+      if (!confirm(`Delete \`${file.name}\`?`)) return;
+      try {
+        await checkAuth();
+        const res = await fetch(newUrl(file.name), { method: "DELETE" });
+        await assertResOK(res);
+        tr.remove();
+        DATA.paths[index] = null;
+        if (!DATA.paths.find((v) => !!v)) {
+          $pathsTable.classList.add("hidden");
+          $emptyFolder.textContent = DIR_EMPTY_NOTE;
+          $emptyFolder.classList.remove("hidden");
+        }
+      } catch (err) {
+        alert(`Cannot delete \`${file.name}\`, ${err.message}`);
+      }
+    };
+    actionBtn.insertAdjacentHTML("beforeend", ICONS.delete);
+    action.appendChild(actionBtn);
   }
-  if (!actionEdit && !isDir) {
-    actionView = `<a class="action-btn" title="View file" target="_blank" href="${url}?view">${ICONS.view}</a>`;
+
+  if (!DATA.allow_upload && !isDir) {
+    const a = document.createElement("a");
+    a.className = "action-btn";
+    a.title = "View file";
+    a.target = "_blank";
+    a.href = `${url}?view`;
+    a.insertAdjacentHTML("beforeend", ICONS.view);
+    action.appendChild(a);
   }
-  let actionCell = `
-  <td class="cell-actions">
-    ${actionDownload}
-    ${actionView}
-    ${actionMove}
-    ${actionDelete}
-    ${actionEdit}
-  </td>`;
 
-  let sizeDisplay = isDir ? formatDirSize(file.size) : formatFileSize(file.size).join(" ");
+  tr.appendChild(icon);
+  tr.appendChild(name);
+  tr.appendChild(mtime);
+  tr.appendChild(size);
+  tr.appendChild(action);
 
-  $pathsTableBody.insertAdjacentHTML("beforeend", `
-<tr id="addPath${index}">
-  <td class="path cell-icon">
-    ${getPathSvg(file.path_type)}
-  </td>
-  <td class="path cell-name">
-    <a href="${url}" ${isDir ? "" : `target="_blank"`}>${encodedName}</a>
-  </td>
-  <td class="cell-mtime">${formatMtime(file.mtime)}</td>
-  <td class="cell-size">${sizeDisplay}</td>
-  ${actionCell}
-</tr>`);
+  $pathsTableBody.appendChild(tr);
+}
+
+/**
+ * @param {string} url
+ * @param {string} newUrl
+ */
+async function Move(url, newUrl) {
+  await checkAuth();
+  const res1 = await fetch(newUrl, { method: "HEAD" });
+  if (res1.status === 200) {
+    if (!confirm("Override existing file?")) return;
+  }
+  const res2 = await fetch(url, {
+    method: "MOVE",
+    headers: {
+      Destination: newUrl,
+    },
+  });
+  await assertResOK(res2);
+  return newUrl;
 }
 
 function setupDropzone() {
-  ["drag", "dragstart", "dragend", "dragover", "dragenter", "dragleave", "drop"].forEach(name => {
-    document.addEventListener(name, e => {
+  [
+    "drag",
+    "dragstart",
+    "dragend",
+    "dragover",
+    "dragenter",
+    "dragleave",
+    "drop",
+  ].forEach((name) => {
+    document.addEventListener(name, (e) => {
       e.preventDefault();
       e.stopPropagation();
     });
   });
-  document.addEventListener("drop", async e => {
+  document.addEventListener("drop", async (e) => {
     if (!e.dataTransfer.items[0].webkitGetAsEntry) {
-      const files = Array.from(e.dataTransfer.files).filter(v => v.size > 0);
+      const files = Array.from(e.dataTransfer.files).filter((v) => v.size > 0);
       for (const file of files) {
         new Uploader(file, []).upload();
       }
@@ -535,15 +697,15 @@ async function setupAuth() {
     $loginBtn.addEventListener("click", async () => {
       try {
         await checkAuth("login");
-      } catch { }
+      } catch {}
       location.reload();
     });
   }
 }
 
 function setupDownloadWithToken() {
-  document.querySelectorAll("a.dlwt").forEach(link => {
-    link.addEventListener("click", async e => {
+  document.querySelectorAll("a.dlwt").forEach((link) => {
+    link.addEventListener("click", async (e) => {
       e.preventDefault();
       try {
         const link = e.currentTarget || e.target;
@@ -571,7 +733,7 @@ function setupDownloadWithToken() {
 function setupSearch() {
   const $searchbar = document.querySelector(".searchbar");
   $searchbar.classList.remove("hidden");
-  $searchbar.addEventListener("submit", event => {
+  $searchbar.addEventListener("submit", (event) => {
     event.preventDefault();
     const formData = new FormData($searchbar);
     const q = formData.get("q");
@@ -582,13 +744,13 @@ function setupSearch() {
     location.href = href;
   });
   if (PARAMS.q) {
-    document.getElementById('search').value = PARAMS.q;
+    document.getElementById("search").value = PARAMS.q;
   }
 }
 
 function setupUploadFile() {
   document.querySelector(".upload-file").classList.remove("hidden");
-  document.getElementById("file").addEventListener("change", async e => {
+  document.getElementById("file").addEventListener("change", async (e) => {
     const files = e.target.files;
     for (let file of files) {
       new Uploader(file, []).upload();
@@ -655,11 +817,17 @@ async function setupEditorPage() {
     const $notEditable = document.querySelector(".not-editable");
     const url = baseUrl();
     const ext = extName(baseName(url));
-    if (IFRAME_FORMATS.find(v => v === ext)) {
-      $notEditable.insertAdjacentHTML("afterend", `<iframe src="${url}" sandbox width="100%" height="${window.innerHeight - 100}px"></iframe>`);
+    if (IFRAME_FORMATS.find((v) => v === ext)) {
+      $notEditable.insertAdjacentHTML(
+        "afterend",
+        `<iframe src="${url}" sandbox width="100%" height="${
+          window.innerHeight - 100
+        }px"></iframe>`
+      );
     } else {
       $notEditable.classList.remove("hidden");
-      $notEditable.textContent = "Cannot edit because file is too large or binary.";
+      $notEditable.textContent =
+        "Cannot edit because file is too large or binary.";
     }
     return;
   }
@@ -693,7 +861,7 @@ async function deletePath(index) {
   await doDeletePath(file.name, newUrl(file.name), () => {
     document.getElementById(`addPath${index}`)?.remove();
     DATA.paths[index] = null;
-    if (!DATA.paths.find(v => !!v)) {
+    if (!DATA.paths.find((v) => !!v)) {
       $pathsTable.classList.add("hidden");
       $emptyFolder.textContent = DIR_EMPTY_NOTE;
       $emptyFolder.classList.remove("hidden");
@@ -741,7 +909,10 @@ async function doMovePath(fileUrl) {
   if (!newPath) return;
   if (!newPath.startsWith("/")) newPath = "/" + newPath;
   if (filePath === newPath) return;
-  const newFileUrl = fileUrlObj.origin + prefix + newPath.split("/").map(encodeURIComponent).join("/");
+  const newFileUrl =
+    fileUrlObj.origin +
+    prefix +
+    newPath.split("/").map(encodeURIComponent).join("/");
 
   try {
     await checkAuth();
@@ -756,8 +927,8 @@ async function doMovePath(fileUrl) {
     const res2 = await fetch(fileUrl, {
       method: "MOVE",
       headers: {
-        "Destination": newFileUrl,
-      }
+        Destination: newFileUrl,
+      },
     });
     await assertResOK(res2);
     return newFileUrl;
@@ -765,7 +936,6 @@ async function doMovePath(fileUrl) {
     alert(`Cannot move \`${filePath}\` to \`${newPath}\`, ${err.message}`);
   }
 }
-
 
 /**
  * Save editor change
@@ -801,7 +971,7 @@ function logout() {
   xhr.open("LOGOUT", url, true, DATA.user);
   xhr.onload = () => {
     location.href = url;
-  }
+  };
   xhr.send();
 }
 
@@ -841,13 +1011,13 @@ async function createFile(name) {
 async function addFileEntries(entries, dirs) {
   for (const entry of entries) {
     if (entry.isFile) {
-      entry.file(file => {
+      entry.file((file) => {
         new Uploader(file, dirs).upload();
       });
     } else if (entry.isDirectory) {
       const dirReader = entry.createReader();
 
-      const successCallback = entries => {
+      const successCallback = (entries) => {
         if (entries.length > 0) {
           addFileEntries(entries, [...dirs, entry.name]);
           dirReader.readEntries(successCallback);
@@ -858,7 +1028,6 @@ async function addFileEntries(entries, dirs) {
     }
   }
 }
-
 
 function newUrl(name) {
   let url = baseUrl();
@@ -872,14 +1041,19 @@ function baseUrl() {
 }
 
 function baseName(url) {
-  return decodeURIComponent(url.split("/").filter(v => v.length > 0).slice(-1)[0]);
+  return decodeURIComponent(
+    url
+      .split("/")
+      .filter((v) => v.length > 0)
+      .slice(-1)[0]
+  );
 }
 
 function extName(filename) {
-  const dotIndex = filename.lastIndexOf('.');
+  const dotIndex = filename.lastIndexOf(".");
 
   if (dotIndex === -1 || dotIndex === 0 || dotIndex === filename.length - 1) {
-    return '';
+    return "";
   }
 
   return filename.substring(dotIndex);
@@ -915,20 +1089,21 @@ function padZero(value, size) {
 
 function formatDirSize(size) {
   const unit = size === 1 ? "item" : "items";
-  const num = size >= MAX_SUBPATHS_COUNT ? `>${MAX_SUBPATHS_COUNT - 1}` : `${size}`;
+  const num =
+    size >= MAX_SUBPATHS_COUNT ? `>${MAX_SUBPATHS_COUNT - 1}` : `${size}`;
   return ` ${num} ${unit}`;
 }
 
 function formatFileSize(size) {
   if (size == null) return [0, "B"];
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
   if (size == 0) return [0, "B"];
   const i = parseInt(Math.floor(Math.log(size) / Math.log(1024)));
   let ratio = 1;
   if (i >= 3) {
     ratio = 100;
   }
-  return [Math.round(size * ratio / Math.pow(1024, i), 2) / ratio, sizes[i]];
+  return [Math.round((size * ratio) / Math.pow(1024, i), 2) / ratio, sizes[i]];
 }
 
 function formatDuration(seconds) {
@@ -949,13 +1124,13 @@ function formatPercent(percent) {
 
 function encodedStr(rawStr) {
   return rawStr.replace(/[\u00A0-\u9999<>\&]/g, function (i) {
-    return '&#' + i.charCodeAt(0) + ';';
+    return "&#" + i.charCodeAt(0) + ";";
   });
 }
 
 async function assertResOK(res) {
   if (!(res.status >= 200 && res.status < 300)) {
-    throw new Error(await res.text() || `Invalid status ${res.status}`);
+    throw new Error((await res.text()) || `Invalid status ${res.status}`);
   }
 }
 
@@ -967,7 +1142,7 @@ function getEncoding(contentType) {
       return encoding.toLowerCase();
     }
   }
-  return 'utf-8';
+  return "utf-8";
 }
 
 // Parsing base64 strings with Unicode characters
@@ -978,7 +1153,8 @@ function decodeBase64(base64String) {
   const arr = new Uint32Array(bytes.buffer, 0, Math.floor(len / 4));
   let i = 0;
   for (; i < arr.length; i++) {
-    arr[i] = binString.charCodeAt(i * 4) |
+    arr[i] =
+      binString.charCodeAt(i * 4) |
       (binString.charCodeAt(i * 4 + 1) << 8) |
       (binString.charCodeAt(i * 4 + 2) << 16) |
       (binString.charCodeAt(i * 4 + 3) << 24);
