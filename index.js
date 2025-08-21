@@ -22,17 +22,7 @@
  * @property {string} editable
  */
 
-let DUFS_MAX_UPLOADINGS = 1;
-
-/**
- * @type {DATA} DATA
- */
-let DATA;
-
-/**
- * @type {string}
- */
-let DIR_EMPTY_NOTE;
+const DUFS_MAX_UPLOADINGS = 1;
 
 /**
  * @type {PARAMS}
@@ -85,8 +75,11 @@ if (!$indexData) {
   throw "No data";
 }
 
-DATA = JSON.parse(decodeBase64($indexData.innerHTML));
-DIR_EMPTY_NOTE = PARAMS.q
+/**
+ * @type {DATA} DATA
+ */
+const DATA = JSON.parse(decodeBase64($indexData.innerHTML));
+const DIR_EMPTY_NOTE = PARAMS.q
   ? "No results"
   : DATA.dir_exists
   ? "Empty folder"
@@ -166,7 +159,7 @@ class Uploader {
     $emptyFolder.classList.add("hidden");
     this.$uploadStatus = document.getElementById(`uploadStatus${idx}`);
     this.$uploadStatus.innerHTML = "-";
-    this.$uploadStatus.addEventListener("click", (e) => {
+    this.$uploadStatus.onclick = (e) => {
       const nodeId = e.target.id;
       const matches = /^retry(\d+)$/.exec(nodeId);
       if (matches) {
@@ -174,7 +167,7 @@ class Uploader {
         let uploader = failUploaders.get(id);
         if (uploader) uploader.retry();
       }
-    });
+    };
     Uploader.queues.push(this);
     Uploader.runQueue();
   }
@@ -186,7 +179,7 @@ class Uploader {
     this.lastUptime = Date.now();
 
     const ajax = new XMLHttpRequest();
-    ajax.upload.addEventListener("progress", (e) => this.progress(e), false);
+    ajax.upload.progress = (e) => this.progress(e);
     ajax.addEventListener("readystatechange", () => {
       if (ajax.readyState === 4) {
         if (ajax.status >= 200 && ajax.status < 300) {
@@ -213,9 +206,7 @@ class Uploader {
 
   async retry() {
     const { url } = this;
-    let res = await fetch(url, {
-      method: "HEAD",
-    });
+    let res = await fetch(url, { method: "HEAD" });
     let uploadOffset = 0;
     if (res.status == 200) {
       let value = res.headers.get("content-length");
@@ -315,9 +306,9 @@ function addBreadcrumb(href, uri_prefix) {
       const filename = ev.dataTransfer.getData("text/plain");
       const url = newUrl(filename);
       const targetUrl = `${basePath}${encodeURIComponent(filename)}`;
-      console.log(`move ${url} to ${targetUrl}`);
-      const result = await Move(url, targetUrl);
-      if (result) location.href = location.href;
+
+      const success = await moveFile(url, targetUrl);
+      if (success) location.reload();
     };
 
     /**
@@ -371,8 +362,7 @@ async function setupIndexPage() {
   }
 
   if (DATA.allow_upload) {
-    // Temporarily disable this feature.
-    // setupDropzone();
+    setupDropzone();
     setupUploadFile();
     setupNewFolder();
     setupNewFile();
@@ -479,9 +469,7 @@ function addPath(file, index) {
   const tr = document.createElement("tr");
   tr.id = `addPath${index}`;
   tr.draggable = true;
-  tr.ondragstart = (ev) => {
-    ev.dataTransfer.setData("text/plain", file.name);
-  };
+  tr.ondragstart = (ev) => ev.dataTransfer.setData("text/plain", file.name);
   if (isDir) {
     tr.ondrop = async (ev) => {
       ev.preventDefault();
@@ -490,9 +478,8 @@ function addPath(file, index) {
       const url = newUrl(filename);
       const targetUrl = `${newUrl(file.name)}/${encodeURIComponent(filename)}`;
 
-      console.log(`move ${url} to ${targetUrl}`);
-      const result = await Move(url, targetUrl);
-      if (result) location.href = location.href;
+      const success = await moveFile(url, targetUrl);
+      if (success) location.reload();
     };
     tr.ondragover = (ev) => {
       ev.preventDefault();
@@ -533,7 +520,7 @@ function addPath(file, index) {
       a.className = "dlwt";
       a.href = `${url}?zip`;
       a.title = "Download folder as a .zip file";
-      a.download = true;
+      a.download = "";
       a.insertAdjacentHTML("beforeend", ICONS.download);
       action.appendChild(actionBtn).appendChild(a);
     }
@@ -544,7 +531,7 @@ function addPath(file, index) {
     a.className = "dlwt";
     a.href = url;
     a.title = "Download file";
-    a.download = true;
+    a.download = "";
     a.insertAdjacentHTML("beforeend", ICONS.download);
     action.appendChild(actionBtn).appendChild(a);
   }
@@ -555,29 +542,8 @@ function addPath(file, index) {
       actionBtn.id = `moveBtn${index}`;
       actionBtn.title = "Move to new path";
       actionBtn.onclick = async () => {
-        const fileUrl = newUrl(file.name);
-        const fileUrlObj = new URL(fileUrl);
-        const prefix = DATA.uri_prefix.slice(0, -1);
-        const filePath = decodeURIComponent(
-          fileUrlObj.pathname.slice(prefix.length)
-        );
-        let newPath = prompt("Enter new path", filePath);
-        if (!newPath) return;
-        if (!newPath.startsWith("/")) newPath = "/" + newPath;
-        if (filePath === newPath) return;
-        const newFileUrl =
-          fileUrlObj.origin +
-          prefix +
-          newPath.split("/").map(encodeURIComponent).join("/");
-
-        try {
-          const newUrl = await Move(fileUrl, newFileUrl);
-          if (newUrl) location.href = newUrl.split("/").slice(0, -1).join("/");
-        } catch (err) {
-          alert(
-            `Cannot move \`${filePath}\` to \`${newPath}\`, ${err.message}`
-          );
-        }
+        const success = await moveFileFromInput(newUrl(file.name));
+        if (success) location.reload();
       };
       actionBtn.insertAdjacentHTML("beforeend", ICONS.move);
       action.appendChild(actionBtn);
@@ -596,11 +562,8 @@ function addPath(file, index) {
     actionBtn.id = `deleteBtn${index}`;
     actionBtn.title = "Delete";
     actionBtn.onclick = async () => {
-      if (!confirm(`Delete \`${file.name}\`?`)) return;
-      try {
-        await checkAuth();
-        const res = await fetch(newUrl(file.name), { method: "DELETE" });
-        await assertResOK(res);
+      const success = await deleteFile(file.name, newUrl(file.name));
+      if (success) {
         tr.remove();
         DATA.paths[index] = null;
         if (!DATA.paths.find((v) => !!v)) {
@@ -608,8 +571,6 @@ function addPath(file, index) {
           $emptyFolder.textContent = DIR_EMPTY_NOTE;
           $emptyFolder.classList.remove("hidden");
         }
-      } catch (err) {
-        alert(`Cannot delete \`${file.name}\`, ${err.message}`);
       }
     };
     actionBtn.insertAdjacentHTML("beforeend", ICONS.delete);
@@ -635,71 +596,37 @@ function addPath(file, index) {
   $pathsTableBody.appendChild(tr);
 }
 
-/**
- * @param {string} url
- * @param {string} newUrl
- */
-async function Move(url, newUrl) {
-  await checkAuth();
-  const res1 = await fetch(newUrl, { method: "HEAD" });
-  if (res1.status === 200) {
-    if (!confirm("Override existing file?")) return;
-  }
-  const res2 = await fetch(url, {
-    method: "MOVE",
-    headers: {
-      Destination: newUrl,
-    },
-  });
-  await assertResOK(res2);
-  return newUrl;
-}
-
 function setupDropzone() {
-  [
-    "drag",
-    "dragstart",
-    "dragend",
-    "dragover",
-    "dragenter",
-    "dragleave",
-    "drop",
-  ].forEach((name) => {
-    document.addEventListener(name, (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-    });
-  });
-  document.addEventListener("drop", async (e) => {
-    if (!e.dataTransfer.items[0].webkitGetAsEntry) {
-      const files = Array.from(e.dataTransfer.files).filter((v) => v.size > 0);
+  document.ondragover = (ev) => ev.preventDefault();
+  document.ondrop = async (ev) => {
+    ev.preventDefault();
+    if (!ev.dataTransfer.items[0].webkitGetAsEntry) {
+      const files = Array.from(ev.dataTransfer.files).filter((v) => v.size > 0);
       for (const file of files) {
         new Uploader(file, []).upload();
       }
     } else {
       const entries = [];
-      const len = e.dataTransfer.items.length;
+      const len = ev.dataTransfer.items.length;
       for (let i = 0; i < len; i++) {
-        entries.push(e.dataTransfer.items[i].webkitGetAsEntry());
+        entries.push(ev.dataTransfer.items[i].webkitGetAsEntry());
       }
       addFileEntries(entries, []);
     }
-  });
+  };
 }
 
 async function setupAuth() {
   if (DATA.user) {
     $logoutBtn.classList.remove("hidden");
-    $logoutBtn.addEventListener("click", logout);
+    $logoutBtn.onclick = logout;
     $userName.textContent = DATA.user;
   } else {
     $loginBtn.classList.remove("hidden");
-    $loginBtn.addEventListener("click", async () => {
-      try {
-        await checkAuth("login");
-      } catch {}
+    $loginBtn.onclick = async () => {
+      await checkAuth("login").catch();
       location.reload();
-    });
+    };
   }
 }
 
@@ -750,30 +677,30 @@ function setupSearch() {
 
 function setupUploadFile() {
   document.querySelector(".upload-file").classList.remove("hidden");
-  document.getElementById("file").addEventListener("change", async (e) => {
+  document.getElementById("file").onchange = async (e) => {
     const files = e.target.files;
     for (let file of files) {
       new Uploader(file, []).upload();
     }
-  });
+  };
 }
 
 function setupNewFolder() {
   const $newFolder = document.querySelector(".new-folder");
   $newFolder.classList.remove("hidden");
-  $newFolder.addEventListener("click", () => {
+  $newFolder.onclick = () => {
     const name = prompt("Enter folder name");
     if (name) createFolder(name);
-  });
+  };
 }
 
 function setupNewFile() {
   const $newFile = document.querySelector(".new-file");
   $newFile.classList.remove("hidden");
-  $newFile.addEventListener("click", () => {
+  $newFile.onclick = () => {
     const name = prompt("Enter file name");
     if (name) createFile(name);
-  });
+  };
 }
 
 async function setupEditorPage() {
@@ -786,28 +713,25 @@ async function setupEditorPage() {
   if (DATA.kind == "Edit") {
     const $moveFile = document.querySelector(".move-file");
     $moveFile.classList.remove("hidden");
-    $moveFile.addEventListener("click", async () => {
+    $moveFile.onclick = async () => {
       const query = location.href.slice(url.length);
-      const newFileUrl = await doMovePath(url);
-      if (newFileUrl) {
-        location.href = newFileUrl + query;
-      }
-    });
+      const newFileUrl = await moveFileFromInput(url);
+      if (newFileUrl) location.href = newFileUrl + query;
+    };
 
     const $deleteFile = document.querySelector(".delete-file");
     $deleteFile.classList.remove("hidden");
-    $deleteFile.addEventListener("click", async () => {
+    $deleteFile.onclick = async () => {
       const url = baseUrl();
       const name = baseName(url);
-      await doDeletePath(name, url, () => {
-        location.href = location.href.split("/").slice(0, -1).join("/");
-      });
-    });
+      const success = await deleteFile(name, url);
+      if (success) location.reload();
+    };
 
     if (DATA.editable) {
       const $saveBtn = document.querySelector(".save-btn");
       $saveBtn.classList.remove("hidden");
-      $saveBtn.addEventListener("click", saveChange);
+      $saveBtn.onclick = saveChange;
     }
   } else if (DATA.kind == "View") {
     $editor.readonly = true;
@@ -851,90 +775,61 @@ async function setupEditorPage() {
 }
 
 /**
- * Delete path
- * @param {number} index
- * @returns
+ * @param {string} name
+ * @param {string} url
  */
-async function deletePath(index) {
-  const file = DATA.paths[index];
-  if (!file) return;
-  await doDeletePath(file.name, newUrl(file.name), () => {
-    document.getElementById(`addPath${index}`)?.remove();
-    DATA.paths[index] = null;
-    if (!DATA.paths.find((v) => !!v)) {
-      $pathsTable.classList.add("hidden");
-      $emptyFolder.textContent = DIR_EMPTY_NOTE;
-      $emptyFolder.classList.remove("hidden");
-    }
-  });
-}
-
-async function doDeletePath(name, url, cb) {
-  if (!confirm(`Delete \`${name}\`?`)) return;
+async function deleteFile(name, url) {
   try {
+    if (!confirm(`Delete \`${name}\`?`)) return false;
     await checkAuth();
-    const res = await fetch(url, {
-      method: "DELETE",
-    });
+    const res = await fetch(url, { method: "DELETE" });
     await assertResOK(res);
-    cb();
   } catch (err) {
-    alert(`Cannot delete \`${file.name}\`, ${err.message}`);
+    alert(`Cannot delete \`${name}\`, ${err.message}`);
+    return false;
   }
+  return true;
 }
 
 /**
- * Move path
- * @param {number} index
- * @returns
+ * @param {string} url
+ * @param {string} newUrl
  */
-async function movePath(index) {
-  const file = DATA.paths[index];
-  if (!file) return;
-  const fileUrl = newUrl(file.name);
-  const newFileUrl = await doMovePath(fileUrl);
-  if (newFileUrl) {
-    location.href = newFileUrl.split("/").slice(0, -1).join("/");
+async function moveFile(url, newUrl) {
+  await checkAuth();
+  const res1 = await fetch(newUrl, { method: "HEAD" });
+  if (res1.status === 200) {
+    if (!confirm("Override existing file?")) return;
   }
+  const res2 = await fetch(url, {
+    method: "MOVE",
+    headers: { Destination: newUrl },
+  });
+  await assertResOK(res2);
 }
 
-async function doMovePath(fileUrl) {
+/**
+ * @param {string} fileUrl
+ */
+async function moveFileFromInput(fileUrl) {
   const fileUrlObj = new URL(fileUrl);
-
   const prefix = DATA.uri_prefix.slice(0, -1);
-
   const filePath = decodeURIComponent(fileUrlObj.pathname.slice(prefix.length));
-
   let newPath = prompt("Enter new path", filePath);
-  if (!newPath) return;
+  if (!newPath) return false;
   if (!newPath.startsWith("/")) newPath = "/" + newPath;
-  if (filePath === newPath) return;
+  if (filePath === newPath) return false;
   const newFileUrl =
     fileUrlObj.origin +
     prefix +
     newPath.split("/").map(encodeURIComponent).join("/");
 
-  try {
-    await checkAuth();
-    const res1 = await fetch(newFileUrl, {
-      method: "HEAD",
+  return moveFile(fileUrl, newFileUrl)
+    .then(() => true)
+    .catch((err) => {
+      alert(`Cannot move \`${filePath}\` to \`${newPath}\`, ${err.message}`);
+      return false;
     });
-    if (res1.status === 200) {
-      if (!confirm("Override existing file?")) {
-        return;
-      }
-    }
-    const res2 = await fetch(fileUrl, {
-      method: "MOVE",
-      headers: {
-        Destination: newFileUrl,
-      },
-    });
-    await assertResOK(res2);
-    return newFileUrl;
-  } catch (err) {
-    alert(`Cannot move \`${filePath}\` to \`${newPath}\`, ${err.message}`);
-  }
 }
 
 /**
@@ -955,24 +850,18 @@ async function saveChange() {
 async function checkAuth(variant) {
   if (!DATA.auth) return;
   const qs = variant ? `?${variant}` : "";
-  const res = await fetch(baseUrl() + qs, {
-    method: "CHECKAUTH",
-  });
+  const res = await fetch(baseUrl() + qs, { method: "CHECKAUTH" });
   await assertResOK(res);
   $loginBtn.classList.add("hidden");
   $logoutBtn.classList.remove("hidden");
   $userName.textContent = await res.text();
 }
 
-function logout() {
+async function logout() {
   if (!DATA.auth) return;
   const url = baseUrl();
-  const xhr = new XMLHttpRequest();
-  xhr.open("LOGOUT", url, true, DATA.user);
-  xhr.onload = () => {
-    location.href = url;
-  };
-  xhr.send();
+  await fetch(url, { method: "LOGOUT", credentials: "include" });
+  location.href = url;
 }
 
 /**
